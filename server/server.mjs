@@ -9,7 +9,7 @@
 //   PORT, HOST          where to listen (default 0.0.0.0:8080)
 //   PITCHER_IPV4=1      only talk to YouTube over IPv4 (stream URLs are bound to the IP that asked)
 //   PITCHER_CENSUS      Census's ingest origin for visit counts, e.g. http://census:4901 (default: off)
-//   DASHBOARD_URL       Dashboard's apps' port for the family's defaults, e.g. http://dashboard:8081
+//   DASHBOARD_URL       Dashboard's apps' port for the family's defaults and feedback, e.g. http://dashboard:8081
 //                       (default: off, so the built-in ones: today's)
 
 import dns from 'node:dns';
@@ -21,6 +21,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { createCensus } from './census.mjs';
+import { createFeedback } from './feedback.mjs';
 import { createRelay } from './relay.mjs';
 import { createConfig } from '../vendor/ewo/elements/config-server.js';
 
@@ -83,6 +84,8 @@ const SECURITY_HEADERS = {
 // Visits are counted by Census (server/census.mjs). Off unless PITCHER_CENSUS is set, so a local
 // `npm start` counts nothing; the NAS stack sets it.
 const census = createCensus({ target: process.env.PITCHER_CENSUS ?? '', site: 'pitcher' });
+// The feedback button's script and its reports, relayed to Dashboard (server/feedback.mjs).
+const feedback = createFeedback({ target: process.env.DASHBOARD_URL ?? '', site: 'pitcher' });
 const relay = createRelay();
 const compressed = new Map();
 
@@ -180,6 +183,7 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (await census(req, res)) return;
+    if (await feedback(req, res)) return;
     await relay(req, res, async () => {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.writeHead(405).end();

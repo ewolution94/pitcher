@@ -76,6 +76,11 @@
         </dl>
       </section>
     {/if}
+
+    <!-- Bugs and ideas, to Dashboard; shows nothing until /_f.js has defined it. -->
+    <section class="feedback">
+      <ewo-feedback></ewo-feedback>
+    </section>
   {/if}
 </ewo-sheet>
 
@@ -84,6 +89,10 @@
     display: grid;
     gap: 0.75rem;
     padding-block: 0.25rem 1.1rem;
+  }
+
+  .feedback:has(ewo-feedback:not(:defined)) {
+    display: none;
   }
 
   section + section {
