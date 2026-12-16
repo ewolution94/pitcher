@@ -8,6 +8,9 @@
 // Environment:
 //   PORT, HOST          where to listen (default 0.0.0.0:8080)
 //   PITCHER_IPV4=1      only talk to YouTube over IPv4 (stream URLs are bound to the IP that asked)
+//   PITCHER_RELAY_GB    what one address may pull through the relay in a day (default 20;
+//                       0 turns the budget off, for a LAN-only run)
+//   PITCHER_RELAY_RPM   requests a minute from one address (default 600)
 //   PITCHER_CENSUS      Census's ingest origin for visit counts, e.g. http://census:4901 (default: off)
 //   DASHBOARD_URL       Dashboard's apps' port for the family's defaults and feedback, e.g. http://dashboard:8081
 //                       (default: off, so the built-in ones: today's)
@@ -22,7 +25,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { createCensus } from './census.mjs';
 import { createFeedback } from './feedback.mjs';
-import { createRelay } from './relay.mjs';
+import { budgetFromEnv, createRelay } from './relay.mjs';
 import { createConfig } from '../vendor/ewo/elements/config-server.js';
 
 const portFlag = process.argv.indexOf('--port');
@@ -86,7 +89,12 @@ const SECURITY_HEADERS = {
 const census = createCensus({ target: process.env.PITCHER_CENSUS ?? '', site: 'pitcher' });
 // The feedback button's script and its reports, relayed to Dashboard (server/feedback.mjs).
 const feedback = createFeedback({ target: process.env.DASHBOARD_URL ?? '', site: 'pitcher' });
-const relay = createRelay();
+// No login guards the relay on purpose (a pasted link has to work for whoever opens it), so a
+// budget per address is what keeps a stranger from using the home connection as a free YouTube
+// proxy. Generous enough that a real track never meets it: see BUDGET in server/relay.mjs.
+const relay = createRelay({
+  budget: budgetFromEnv(process.env, 'PITCHER'),
+});
 const compressed = new Map();
 
 // Dashboard's values for this app (the language and theme a device that hasn't picked starts

@@ -40,13 +40,125 @@ const HEADERS_TIMEOUT_MS = 30_000;
 
 export const isAllowedHost = (host) => ALLOWED_HOSTS.some((re) => re.test(host));
 
+const MINUTE = 60_000;
+const DAY = 86_400_000;
+
+/**
+ * What one address may spend here. The relay has no login on purpose — a pasted link has to work
+ * for whoever opens it — so this is what stops a stranger who finds the host from using the home
+ * connection as a free YouTube proxy (plans/threat-model.md in the workspace, finding 2).
+ *
+ * The numbers are set by what real use looks like, not by what feels strict. A track is fetched
+ * once and decoded in the page, and the home line, not the relay, decides how fast it comes: a
+ * few requests a second at best. Bytes are the honest limit, because they are the thing being
+ * spent; the request and concurrency caps are only there so a flood of cheap requests can't tie
+ * the relay up without spending bytes.
+ */
+export const BUDGET = { requestsPerMinute: 600, bytesPerDay: 20 * 1024 ** 3, atOnce: 8 };
+
+/** Cloudflare's header names the visitor; behind the tunnel the socket is always cloudflared. */
+export const addressOf = (req) =>
+  String(req.headers?.['cf-connecting-ip'] ?? req.socket?.remoteAddress ?? '').replace(/^::ffff:/, '');
+
+/**
+ * Per-address budget, in memory only: an address is a key in a Map for a day and reaches no log,
+ * no error and no disk (learnings/privacy-and-security.md).
+ * @param {{ requestsPerMinute?: number, bytesPerDay?: number, atOnce?: number, now?: () => number }} [options]
+ */
+export function createBudget({ requestsPerMinute, bytesPerDay, atOnce, now = Date.now } = {}) {
+  const max = {
+    requestsPerMinute: requestsPerMinute ?? BUDGET.requestsPerMinute,
+    bytesPerDay: bytesPerDay ?? BUDGET.bytesPerDay,
+    atOnce: atOnce ?? BUDGET.atOnce,
+  };
+  const seen = new Map();
+
+  const entry = (key) => {
+    const t = now();
+    let e = seen.get(key);
+    if (!e) seen.set(key, (e = { requests: 0, minute: t + MINUTE, bytes: 0, day: t + DAY, open: 0 }));
+    if (e.minute <= t) ((e.requests = 0), (e.minute = t + MINUTE));
+    if (e.day <= t) ((e.bytes = 0), (e.day = t + DAY));
+    return e;
+  };
+
+  /** Drops the addresses whose day is over and that have nothing in flight. */
+  const sweep = () => {
+    if (seen.size <= 5000) return;
+    const t = now();
+    for (const [k, e] of seen) if (e.day <= t && !e.open) seen.delete(k);
+  };
+
+  return {
+    /**
+     * Books one request, or says why not. `done(bytes)` must be called when the response ends,
+     * whether it finished or not, so what was already sent still counts.
+     * @returns {{ ok: true, done: (bytes: number) => void }
+     *          | { ok: false, reason: 'requests' | 'bytes' | 'at-once', retryAfter: number }}
+     */
+    take(req) {
+      const e = entry(addressOf(req));
+      const after = (until) => Math.max(1, Math.ceil((until - now()) / 1000));
+      if (e.open >= max.atOnce) return { ok: false, reason: 'at-once', retryAfter: 5 };
+      if (e.requests >= max.requestsPerMinute) return { ok: false, reason: 'requests', retryAfter: after(e.minute) };
+      if (e.bytes >= max.bytesPerDay) return { ok: false, reason: 'bytes', retryAfter: after(e.day) };
+      e.requests += 1;
+      e.open += 1;
+      sweep();
+      let closed = false;
+      return {
+        ok: true,
+        done(bytes) {
+          if (closed) return;
+          closed = true;
+          e.open -= 1;
+          // Its day may have rolled over mid-download; the bytes belong to the day they were sent in.
+          if (e.day > now()) e.bytes += bytes;
+        },
+      };
+    },
+    /** For the tests and a future status page; never logged. */
+    spent(req) {
+      const e = entry(addressOf(req));
+      return { requests: e.requests, bytes: e.bytes, open: e.open };
+    },
+  };
+}
+
+/**
+ * The budget a stack asks for: `<PREFIX>_RELAY_GB` a day and `<PREFIX>_RELAY_RPM` a minute for one
+ * address, 0 GB for no budget at all (a LAN-only run). Unset and "0" are different answers, and
+ * `Number('')` is 0, so an unset variable must never read as "no budget" — it did once, which
+ * turned the budget off everywhere it wasn't configured. Anything that isn't a number is ignored,
+ * so a typo in Portainer keeps the defaults rather than opening the relay.
+ * @param {Record<string, string | undefined>} env
+ * @param {string} prefix
+ */
+export function budgetFromEnv(env, prefix) {
+  const tuned = (name) => {
+    const raw = env[name];
+    if (raw === undefined || raw.trim() === '') return undefined;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? n : undefined;
+  };
+  const gb = tuned(`${prefix}_RELAY_GB`);
+  const rpm = tuned(`${prefix}_RELAY_RPM`);
+  if (gb === 0) return null;
+  return createBudget({
+    ...(gb !== undefined && gb > 0 && { bytesPerDay: gb * 1024 ** 3 }),
+    ...(rpm !== undefined && rpm > 0 && { requestsPerMinute: rpm }),
+  });
+}
+
 /**
  * Connect-style middleware: handles /relay/* and passes everything else to `next`.
- * @param {{ corsOrigin?: string }} [options]
+ * @param {{ corsOrigin?: string, budget?: ReturnType<typeof createBudget> | null }} [options]
  *   corsOrigin: set when the app is served from a different origin than the relay (e.g. static
  *   hosting + a separate relay box).
+ *   budget: what one address may spend; null for none (a LAN-only run, or a test).
+ *   fetcher: the upstream call, so a test can answer without a network (server/access.mjs's shape).
  */
-export function createRelay({ corsOrigin } = {}) {
+export function createRelay({ corsOrigin, budget = createBudget(), fetcher = fetch } = {}) {
   return async function relay(req, res, next) {
     if (!req.url?.startsWith(RELAY_PREFIX)) return next?.();
 
@@ -62,6 +174,15 @@ export function createRelay({ corsOrigin } = {}) {
         return;
       }
     }
+
+    // Booked before anything is parsed, so a flood of malformed URLs is spent budget too. The
+    // ticket is given back when the response closes, finished or not: what was already sent counts.
+    let sent = 0;
+    const ticket = budget?.take(req);
+    if (ticket && !ticket.ok) {
+      return fail(res, 429, WHY[ticket.reason], { 'retry-after': String(ticket.retryAfter) });
+    }
+    if (ticket) res.on('close', () => ticket.done(sent));
 
     let target;
     try {
@@ -95,7 +216,7 @@ export function createRelay({ corsOrigin } = {}) {
     const timer = setTimeout(() => controller.abort(new Error('Upstream timed out')), HEADERS_TIMEOUT_MS);
     try {
       for (let hop = 0; ; hop++) {
-        upstream = await fetch(url, { method, headers, body, redirect: 'manual', signal: controller.signal });
+        upstream = await fetcher(url, { method, headers, body, redirect: 'manual', signal: controller.signal });
         const location = upstream.headers.get('location');
         if (upstream.status < 300 || upstream.status >= 400 || !location) break;
         if (hop >= MAX_REDIRECTS) return fail(res, 502, 'Too many redirects');
@@ -128,6 +249,7 @@ export function createRelay({ corsOrigin } = {}) {
 
     if (method === 'HEAD' || !upstream.body) return res.end();
     Readable.fromWeb(upstream.body)
+      .on('data', (chunk) => (sent += chunk.length))
       .on('error', () => res.destroy())
       .pipe(res);
   };
@@ -170,9 +292,16 @@ function readBody(req) {
   });
 }
 
+/** What the page says when the budget is spent; the reasons never name the address. */
+const WHY = {
+  requests: 'Too many requests from this address just now. Give it a minute.',
+  bytes: "That's a day's worth of downloading from this address. It starts over in a day.",
+  'at-once': 'Too many downloads from this address at once. One will finish in a moment.',
+};
+
 // Marked so the client can tell the relay's own failures apart from YouTube's responses.
-function fail(res, status, message) {
+function fail(res, status, message, headers) {
   if (res.headersSent) return res.destroy();
-  res.writeHead(status, { 'content-type': 'application/json', 'x-pitcher-relay': 'error' });
+  res.writeHead(status, { 'content-type': 'application/json', 'x-pitcher-relay': 'error', ...headers });
   res.end(JSON.stringify({ error: message }));
 }
