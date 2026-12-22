@@ -26,8 +26,13 @@ const DROP_REQUEST_HEADERS = new Set([
 ]);
 const DROP_REQUEST_PREFIXES = ['sec-', 'x-forwarded-', 'cf-', 'x-relay-'];
 
-// Browsers silently drop some headers from fetch(); the client smuggles them as x-relay-<name>.
+// Browsers silently drop some headers from fetch(); the client smuggles them as x-relay-<name>
+// (SMUGGLED_HEADERS in src/lib/yt/extract.ts). Only these come back: any name would let a stranger
+// set `authorization` and use the home connection for their own signed-in YouTube traffic.
 const RESTORE_PREFIX = 'x-relay-';
+const RESTORE_HEADERS = ['user-agent', 'origin', 'referer', 'cookie'];
+// youtubei.js sends these two when it opens a session (Session.js, sw.js_data). A login's cookies stay out.
+const RESTORE_COOKIES = new Set(['PREF', 'VISITOR_INFO1_LIVE']);
 
 const PASS_RESPONSE_HEADERS = [
   'content-type', 'content-length', 'content-range', 'accept-ranges',
@@ -262,10 +267,10 @@ function upstreamHeaders(incoming, host) {
     if (DROP_REQUEST_HEADERS.has(name) || DROP_REQUEST_PREFIXES.some((p) => name.startsWith(p))) continue;
     headers.set(name, Array.isArray(value) ? value.join(', ') : value);
   }
-  for (const [name, value] of Object.entries(incoming)) {
-    if (value != null && name.startsWith(RESTORE_PREFIX)) {
-      headers.set(name.slice(RESTORE_PREFIX.length), Array.isArray(value) ? value.join(', ') : value);
-    }
+  for (const name of RESTORE_HEADERS) {
+    let value = incoming[RESTORE_PREFIX + name];
+    if (name === 'cookie' && value) value = anonymousCookies(value);
+    if (value) headers.set(name, value);
   }
   // InnerTube expects an origin matching the API host, as a first-party client would send.
   if (!headers.has('origin') && /(?:^|\.)(?:youtube\.com|googleapis\.com)$/.test(host)) {
@@ -273,6 +278,14 @@ function upstreamHeaders(incoming, host) {
   }
   return headers;
 }
+
+/** The cookies a visitor without an account has; everything else is dropped. */
+const anonymousCookies = (value) =>
+  value
+    .split(';')
+    .map((pair) => pair.trim())
+    .filter((pair) => RESTORE_COOKIES.has(pair.split('=')[0].trim()))
+    .join('; ');
 
 function readBody(req) {
   return new Promise((resolve, reject) => {

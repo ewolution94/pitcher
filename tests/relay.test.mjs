@@ -208,3 +208,49 @@ test('a budget of none lets everything through (a LAN-only run)', async () => {
   assert.equal(res.status, 403, 'still the allowlist, just no budget');
   close();
 });
+
+// --- which headers reach YouTube ---------------------------------------------------------------
+
+/** What the relay sends upstream for a request with these headers. */
+async function sentUpstream(headers) {
+  let sent;
+  const { origin, close } = await relayOn({
+    fetcher: async (_url, init) => {
+      sent = init.headers;
+      return new Response('ok');
+    },
+  });
+  await (await fetch(`${origin}/relay/www.youtube.com/sw.js_data`, { headers })).text();
+  close();
+  return sent;
+}
+
+test('the headers the page needs come back under their own names', async () => {
+  const sent = await sentUpstream({
+    'x-relay-user-agent': 'com.google.ios.youtube/20.11.6',
+    'x-relay-origin': 'https://www.youtube.com',
+    'x-relay-referer': 'https://www.youtube.com/sw.js',
+    // As youtubei.js writes it.
+    'x-relay-cookie': 'PREF=tz=Europe.Berlin;VISITOR_INFO1_LIVE=abc123;',
+  });
+  assert.equal(sent.get('user-agent'), 'com.google.ios.youtube/20.11.6');
+  assert.equal(sent.get('origin'), 'https://www.youtube.com');
+  assert.equal(sent.get('referer'), 'https://www.youtube.com/sw.js');
+  assert.equal(sent.get('cookie'), 'PREF=tz=Europe.Berlin; VISITOR_INFO1_LIVE=abc123');
+});
+
+test('nobody can send their own login, or any other header, through the relay', async () => {
+  const sent = await sentUpstream({
+    authorization: 'Bearer theirs',
+    'x-relay-authorization': 'SAPISIDHASH theirs',
+    'x-relay-x-forwarded-for': '203.0.113.9',
+    'x-relay-cookie': 'SID=theirs; SAPISID=theirs; __Secure-3PSID=theirs; PREF=tz=UTC',
+  });
+  assert.equal(sent.get('authorization'), null);
+  assert.equal(sent.get('x-forwarded-for'), null);
+  assert.equal(sent.get('cookie'), 'PREF=tz=UTC');
+  assert.deepEqual([...sent.keys()].filter((name) => name.startsWith('x-relay-')), []);
+
+  const onlyLogin = await sentUpstream({ 'x-relay-cookie': 'SID=theirs' });
+  assert.equal(onlyLogin.get('cookie'), null, 'nothing left, so no cookie header at all');
+});
