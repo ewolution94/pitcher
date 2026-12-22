@@ -5,5 +5,12 @@
     "lang": { "family": true },
     "theme": { "family": true }
   },
-  "notices": []
+  "notices": [
+    {
+      "note": "YouTube links load again on devices where they had stopped working.",
+      "title": { "en": "YouTube links load again", "de": "YouTube-Links laden wieder" },
+      "body": { "de": "Auf manchen Geräten ließen sich YouTube-Links nicht mehr laden. Das ist behoben." },
+      "href": "/"
+    }
+  ]
 }

@@ -57,18 +57,49 @@ async function relayFetch(input: RequestInfo | URL, init?: RequestInit): Promise
 }
 
 const sessions: Partial<Record<'lite' | 'full', Promise<Innertube>>> = {};
+const cache = new UniversalCache(true);
 
 /** `full` also downloads YouTube's player script, needed only for clients with ciphered URLs. */
 function session(kind: 'lite' | 'full' = 'lite'): Promise<Innertube> {
-  return (sessions[kind] ??= Innertube.create({
-    fetch: relayFetch,
-    retrieve_player: kind === 'full',
-    cache: new UniversalCache(true),
-    lang: 'en',
-  }).catch((err) => {
+  return (sessions[kind] ??= createSession(kind).catch((err) => {
     delete sessions[kind];
     throw err;
   }));
+}
+
+/**
+ * The session (YouTube's visitor ID) is kept in IndexedDB and never expires. When YouTube can't be
+ * asked for one, youtubei.js makes one up and keeps that too, and YouTube takes a made-up visitor for
+ * a bot: one dropped request broke an installed Pitcher for good. `fail_fast` stops that.
+ */
+async function createSession(kind: 'lite' | 'full'): Promise<Innertube> {
+  const options = { fetch: relayFetch, retrieve_player: kind === 'full', cache, lang: 'en' };
+  try {
+    return await Innertube.create({ ...options, fail_fast: true });
+  } catch (err) {
+    if (err instanceof RelayError) throw err;
+    // YouTube's answer made no sense: a made-up session still opens some videos, but isn't kept.
+    return Innertube.create({ ...options, generate_session_locally: true, enable_session_cache: false });
+  }
+}
+
+/**
+ * How many visitors to try a video as. In 2026-12 YouTube cut the streams of about one new visitor in
+ * four after the first megabyte (an experiment, the same videos every time), so a few are enough.
+ */
+const VISITORS = 4;
+
+/** YouTube turned down this visitor rather than the video: another one may get it. */
+function visitorRefused(err: unknown): boolean {
+  if (!(err instanceof ExtractError)) return false;
+  return err.msg.key === 'error.botCheck' || (err.msg.key === 'error.noStream' && err.details.some((d) => d.endsWith(URL_REJECTED)));
+}
+
+/** Drops the session, the kept one too, so the next one is new. */
+async function forgetSession() {
+  delete sessions.lite;
+  delete sessions.full;
+  await cache.remove('innertube_session_data').catch(() => {});
 }
 
 /** After a relay failure, drop cached sessions so the next attempt builds a proper one. */
@@ -80,14 +111,18 @@ function onRelayError(err: unknown) {
 }
 
 export class ExtractError extends LocalizedError {}
+const URL_REJECTED = 'The stream URL was rejected by YouTube';
 
 /** The best audio-only stream: AAC first (every browser decodes it), Opus otherwise. */
 export async function resolveAudio(videoId: string, signal?: AbortSignal): Promise<{ audio: AudioStream; info: VideoInfo }> {
-  try {
-    return await resolveWithFallback(videoId, signal);
-  } catch (err) {
-    onRelayError(err);
-    throw err;
+  for (let visitor = 1; ; visitor++) {
+    try {
+      return await resolveWithFallback(videoId, signal);
+    } catch (err) {
+      onRelayError(err);
+      if (visitor >= VISITORS || !visitorRefused(err)) throw err;
+      await forgetSession();
+    }
   }
 }
 
@@ -121,7 +156,7 @@ async function resolveWithFallback(videoId: string, signal?: AbortSignal) {
       }
       const audio: AudioStream = { url, size: best.content_length ?? 0, mime: best.mime_type, bitrate: best.average_bitrate || best.bitrate };
       if (!(await probe(audio, signal))) {
-        failures.push({ client, reason: 'The stream URL was rejected by YouTube' });
+        failures.push({ client, reason: URL_REJECTED });
         continue;
       }
       return { audio, info: basicInfo(videoId, info) };
