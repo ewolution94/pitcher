@@ -55,7 +55,11 @@
       {#if session.status === 'error' && session.error}
         <div class="error" role="alert">
           <span>{tm(session.error)}</span>
-          <button type="button" class="btn" onclick={() => session.retry()}>{t('loading.again')}</button>
+          <div class="ways">
+            <button type="button" class="btn" onclick={() => session.retry()}>{t('loading.again')}</button>
+            <!-- The track that was on the deck is still there. -->
+            {#if session.track}<button type="button" class="btn" onclick={() => session.cancel()}>{t('loading.back')}</button>{/if}
+          </div>
         </div>
       {/if}
       <p class="hint">
@@ -76,7 +80,7 @@
               <button type="button" class="open" onclick={() => openRecent(r)}>
                 <span class="name"><b>{r.title}</b>{#if r.channel}<span>{r.channel}</span>{/if}</span>
                 <!-- Its saved settings only when it opens with them (Settings). -->
-                {#if prefs.restoreSaved}<span class="set">{r.tempo.toFixed(1)} BPM{#if Math.abs(r.shift) >= 0.005} · {formatShift(r.shift)}{/if}{#if r.mode === 'resample'} · Resample{/if}</span>{/if}
+                {#if prefs.restoreSaved}<span class="set">{#if r.tempo}{r.tempo.toFixed(1)} BPM{/if}{#if Math.abs(r.shift) >= 0.005} · {formatShift(r.shift)}{/if}{#if r.mode === 'resample'} · Resample{/if}</span>{/if}
               </button>
               <button type="button" class="forget" aria-label="{t('start.forget')}: {r.title}" title={t('start.forget')} onclick={() => forget(r.id)}>×</button>
             </li>
@@ -180,14 +184,23 @@
 
   .error {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
+    gap: 10px 12px;
     padding: 10px 10px 10px 16px;
     border-radius: 12px;
     background: var(--amber-soft);
     color: var(--ewo-fg);
     font-size: 14px;
+  }
+
+  .error span {
+    flex: 1 1 13rem;
+  }
+
+  .ways {
+    display: flex;
+    gap: 8px;
   }
 
   .loading {

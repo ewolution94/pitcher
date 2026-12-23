@@ -19,6 +19,7 @@ export const en = {
   'loading.analyse': 'Reading the tempo and key…',
   'loading.cancel': 'Cancel',
   'loading.again': 'Try again',
+  'loading.back': 'Back to the track',
 
   'track.detected': 'Detected',
   'track.correct': 'Detected tempo: click to correct it',

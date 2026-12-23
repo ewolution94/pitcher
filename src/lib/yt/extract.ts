@@ -197,7 +197,7 @@ function explain(reasons: string[]): MessageKey {
   if (/private video/i.test(all)) return 'error.private';
   if (/members|join this channel/i.test(all)) return 'error.membersOnly';
   if (/premiere|live event will begin|scheduled/i.test(all)) return 'error.premiere';
-  if (/not available in your country|blocked it in your country/i.test(all)) return 'error.geo';
+  if (/available in your country|blocked it in your country/i.test(all)) return 'error.geo';
   if (/removed|terminated|no longer available|unavailable/i.test(all)) return 'error.unavailable';
   return 'error.noStream';
 }

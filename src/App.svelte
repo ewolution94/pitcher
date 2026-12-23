@@ -64,7 +64,13 @@
     }
   }
 
+  /** The focus was moved with Tab: then Space presses the button that has it, rather than play. */
+  let tabbed = false;
+  const onButton = (event: Event) => event.composedPath().some((el) => el instanceof HTMLButtonElement);
+
   function onKey(event: KeyboardEvent) {
+    if (event.key === 'Tab') tabbed = true;
+    if (event.defaultPrevented) return; // a control took it (Original holds with Space)
     if (event.metaKey || event.ctrlKey || event.altKey || ui.settings || editable(event.target)) return;
     const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
     if (key === '/') {
@@ -76,7 +82,10 @@
       return;
     }
     if (session.status !== 'ready') return;
+    if (key === ' ' && tabbed && onButton(event)) return;
     const big = event.shiftKey;
+    // Held down, a switch is one press; the arrows and the grid go on.
+    if (event.repeat && [' ', 'r', 'k', 'l', 'h', 't', '0'].includes(key)) return event.preventDefault();
     switch (key) {
       case ' ':
         session.togglePlay();
@@ -142,7 +151,7 @@
   }
 </script>
 
-<svelte:window onpaste={onPaste} ondragover={onDragOver} ondrop={onDrop} onkeydown={onKey} onkeyup={onKeyUp} onclick={onClick} />
+<svelte:window onpaste={onPaste} ondragover={onDragOver} ondrop={onDrop} onkeydown={onKey} onkeyup={onKeyUp} onclick={onClick} onpointerdown={() => (tabbed = false)} onblur={() => session.hold(false)} />
 
 <Header />
 {#if session.status === 'ready' && session.track}

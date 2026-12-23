@@ -5,6 +5,8 @@
 // and where it was last set: the node's own time reports run ahead of what's heard by its latency
 // while it plays and not when it's paused, which made the waveform jump on every resume.
 
+import { loadChunk } from '../yt/relay.ts';
+
 interface StretchNode extends AudioWorkletNode {
   inputTime: number;
   schedule(change: Partial<Change>): Promise<unknown>;
@@ -83,7 +85,7 @@ export class Engine {
     this.pause();
     if (!this.#node) {
       // Loaded with the first track: the WebAssembly inside is most of the page's weight.
-      const { default: SignalsmithStretch } = await import('signalsmith-stretch');
+      const { default: SignalsmithStretch } = await loadChunk(() => import('signalsmith-stretch'));
       this.#node = (await SignalsmithStretch(ctx)) as StretchNode;
       this.#node.connect(this.#master!);
     }

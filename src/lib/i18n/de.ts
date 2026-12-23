@@ -21,6 +21,7 @@ export const de: Record<MessageKey, string> = {
   'loading.analyse': 'Lese Tempo und Tonart …',
   'loading.cancel': 'Abbrechen',
   'loading.again': 'Noch mal',
+  'loading.back': 'Zurück zum Track',
 
   'track.detected': 'Erkannt',
   'track.correct': 'Erkanntes Tempo: zum Korrigieren klicken',

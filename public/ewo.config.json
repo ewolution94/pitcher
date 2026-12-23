@@ -7,6 +7,18 @@
   },
   "notices": [
     {
+      "note": "When a new track doesn't load, a button takes you back to the one you had open.",
+      "title": { "en": "Back to your track", "de": "Zurück zu deinem Track" },
+      "body": { "de": "Lädt ein neuer Track nicht, bringt dich ein Knopf zurück zu dem, den du offen hattest." },
+      "href": "/"
+    },
+    {
+      "note": "Escape in the tempo field leaves the tempo as it was.",
+      "title": { "en": "Escape keeps the tempo", "de": "Escape behält das Tempo" },
+      "body": { "de": "Drückst du im Tempofeld Escape, bleibt das Tempo, wie es war." },
+      "href": "/"
+    },
+    {
       "note": "YouTube links load again on devices where they had stopped working.",
       "title": { "en": "YouTube links load again", "de": "YouTube-Links laden wieder" },
       "body": { "de": "Auf manchen Geräten ließen sich YouTube-Links nicht mehr laden. Das ist behoben." },

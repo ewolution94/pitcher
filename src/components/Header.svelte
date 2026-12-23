@@ -14,7 +14,7 @@
 </script>
 
 <header class="bar">
-  <a class="brand" href="/" onclick={(e) => e.preventDefault()}>
+  <a class="brand" href="/" aria-label="Pitcher" onclick={(e) => e.preventDefault()}>
     <img src="/icon.svg" alt="" width="24" height="24" />
     <span class="word">pitcher</span>
   </a>

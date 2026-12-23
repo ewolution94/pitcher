@@ -24,8 +24,9 @@
   /** Under 0.3 the runner-up is nearly as likely: measured, the detected key is right about 40 % of the time there. */
   const unsure = $derived(session.keySure < 0.3 && (same(session.srcKey, session.detectedKey) || same(session.srcKey, session.altKey)));
 
+  // As in Tempo.svelte: only what was typed counts.
   function commit() {
-    const bpm = parseBpm(value);
+    const bpm = editing && value !== session.srcBpm.toFixed(1) ? parseBpm(value) : null;
     if (bpm) session.setSourceTempo(bpm);
     editing = false;
   }
@@ -51,7 +52,7 @@
           const field = e.currentTarget;
           editing = true;
           value = session.srcBpm.toFixed(1);
-          requestAnimationFrame(() => field.select());
+          requestAnimationFrame(() => document.activeElement === field && field.select());
         }}
         oninput={(e) => (value = e.currentTarget.value)}
         onblur={commit}

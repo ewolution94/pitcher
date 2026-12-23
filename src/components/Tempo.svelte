@@ -18,8 +18,10 @@
     session.mult === 1 ? '' : t('tempo.readAs', { bpm: session.base.toFixed(1), multiple: session.mult === 2 ? '×2' : '÷2' }),
   );
 
+  // Only what was typed counts: after Escape, or a look without a change, the tempo stays as it is (shown to a
+  // tenth, it may be finer).
   function commit() {
-    const bpm = parseBpm(value);
+    const bpm = editing && value !== session.tempo.toFixed(1) ? parseBpm(value) : null;
     if (bpm) session.setTempo(bpm);
     editing = false;
   }
@@ -40,7 +42,8 @@
       onfocus={() => {
         editing = true;
         value = session.tempo.toFixed(1);
-        requestAnimationFrame(() => input?.select());
+        // Only while it still has the focus: Safari's select() would take it back from the next field.
+        requestAnimationFrame(() => document.activeElement === input && input?.select());
       }}
       oninput={(e) => (value = e.currentTarget.value)}
       onblur={commit}

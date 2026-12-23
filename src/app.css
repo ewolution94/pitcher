@@ -153,6 +153,6 @@ p {
 }
 
 :focus-visible {
-  outline: 2px solid var(--ewo-focus, var(--amber));
+  outline: var(--ewo-focus);
   outline-offset: 2px;
 }

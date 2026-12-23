@@ -145,14 +145,14 @@ class Session {
     let analysis: Analysis;
     try {
       analysis = await analyse(buffer);
-    } catch {
-      throw new LocalizedError(msg('error.analyse'));
+    } catch (err) {
+      throw err instanceof LocalizedError ? err : new LocalizedError(msg('error.analyse'));
     }
     signal.throwIfAborted();
     try {
       await engine.load(buffer);
-    } catch {
-      throw new LocalizedError(msg('error.audio'));
+    } catch (err) {
+      throw err instanceof LocalizedError ? err : new LocalizedError(msg('error.audio'));
     }
     signal.throwIfAborted();
 
@@ -338,7 +338,12 @@ $effect.root(() => {
 
   $effect(() => {
     const track = session.track;
-    if (session.status !== 'ready' || !track?.id) return;
+    if (session.status !== 'ready' || !track) return;
+    if (!track.id) {
+      // A file has no address: the last video's would open that one on a reload.
+      if (location.search) history.replaceState(history.state, '', '/');
+      return;
+    }
     const id = track.id;
     const settings = { tempo: session.tempo, shift: session.shift, mode: prefs.mode, mult: session.mult };
     const entry = { id, title: track.title, channel: track.channel, ...settings };

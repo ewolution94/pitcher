@@ -1,10 +1,12 @@
 // This device's preferences (the theme lives in theme.svelte.ts, which boot.js mirrors before first
 // paint), the recent tracks, and what's open right now.
 
+import { MAX_RECENT, readPrefs, readRecent } from './saved.ts';
+
 export type Language = 'system' | 'en' | 'de';
 export type Mode = 'keep' | 'resample';
 
-interface Prefs {
+export interface Prefs {
   language: Language;
   /** What happens to the key when the tempo changes. Keep key unless picked otherwise. */
   mode: Mode;
@@ -34,20 +36,15 @@ export function zoomBy(step: number) {
   prefs.zoom = Math.max(0, Math.min(ZOOM.length - 1, prefs.zoom - step));
 }
 
-function load<T>(key: string, fallback: T): T {
+function read(key: string): string | null {
   try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    const stored = JSON.parse(raw);
-    // Gone since 2026-10-31: a track opened at the last target tempo; now at its own.
-    delete stored.target;
-    return { ...fallback, ...stored };
+    return localStorage.getItem(key);
   } catch {
-    return fallback;
+    return null;
   }
 }
 
-export const prefs = $state<Prefs>(load(KEY, { ...DEFAULTS }));
+export const prefs = $state<Prefs>(readPrefs(read(KEY), DEFAULTS, ZOOM.length));
 
 /** What's open: the settings sheet. */
 export const ui = $state({ settings: false });
@@ -56,7 +53,8 @@ export interface Recent {
   id: string;
   title: string;
   channel: string;
-  tempo: number;
+  /** Unset when what was kept made no sense: it opens at the detected one. */
+  tempo?: number;
   shift: number;
   mode: Mode;
   /** Read as half or double time (1 when neither). */
@@ -65,18 +63,13 @@ export interface Recent {
 }
 
 const RECENT_KEY = 'pitcher:recent';
-const MAX_RECENT = 8;
 
-function loadRecent(): Recent[] {
-  try {
-    const list = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
-    return Array.isArray(list) ? list.filter((r) => typeof r?.id === 'string').slice(0, MAX_RECENT) : [];
-  } catch {
-    return [];
-  }
-}
+export const recent = $state<{ list: Recent[] }>({ list: readRecent(read(RECENT_KEY)) });
 
-export const recent = $state<{ list: Recent[] }>({ list: loadRecent() });
+// Another tab opened or forgot a track: take its list, or the next save here would undo that.
+addEventListener('storage', (event) => {
+  if (event.key === RECENT_KEY) recent.list = readRecent(event.newValue);
+});
 
 /** Puts a track at the top of the list, with its latest settings. */
 export function remember(entry: Omit<Recent, 'at'>) {

@@ -1,4 +1,5 @@
 import type { Key } from '../music.ts';
+import { loadFailure } from '../yt/relay.ts';
 import type { Grid } from './tempo.ts';
 
 export interface AnalysisRequest {
@@ -36,8 +37,11 @@ export function analyse(buffer: AudioBuffer): Promise<Analysis> {
       if (event.data.ok) job.resolve(event.data.result);
       else job.reject(new Error(event.data.error));
     };
-    worker.onerror = () => {
-      for (const job of pending.values()) job.reject(new Error('analysis'));
+    // The worker answers its own errors (`ok: false`); without a message it's the file that didn't load.
+    worker.onerror = (event) => {
+      const jobs = [...pending.values()];
+      const why = event.message ? Promise.resolve(new Error('analysis')) : loadFailure();
+      void why.then((err) => jobs.forEach((job) => job.reject(err)));
       pending.clear();
       worker?.terminate();
       worker = null;
