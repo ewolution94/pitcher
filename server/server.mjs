@@ -15,10 +15,11 @@
 //   DASHBOARD_URL       Dashboard's apps' port for the family's defaults and feedback, e.g. http://dashboard:8081
 //                       (default: off, so the built-in ones: today's)
 
+import { createHash } from 'node:crypto';
 import dns from 'node:dns';
 import http from 'node:http';
 import net from 'node:net';
-import { createReadStream } from 'node:fs';
+import { createReadStream, readFileSync } from 'node:fs';
 import { stat, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -58,6 +59,11 @@ const MIME = {
 };
 const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.webmanifest', '.svg', '.txt', '.wasm']);
 
+// The build writes the pre-paint script (public/boot.js) into the page; the policy names it by its hash.
+const inline = [...readFileSync(path.join(DIST, 'index.html'), 'utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
+  ([, code]) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`,
+);
+
 const SECURITY_HEADERS = {
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
@@ -68,7 +74,7 @@ const SECURITY_HEADERS = {
     // 'unsafe-eval': YouTube's signature cipher is JavaScript that has to be run (youtubei.js).
     // blob: and 'wasm-unsafe-eval': the time-stretch runs as WebAssembly in an audio worklet that
     // Signalsmith Stretch loads from a blob: URL.
-    "script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' blob:",
+    `script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' blob: ${inline.join(' ')}`,
     "worker-src 'self' blob:",
     // Svelte writes style="" attributes; the shared elements use constructable stylesheets.
     "style-src 'self' 'unsafe-inline'",
