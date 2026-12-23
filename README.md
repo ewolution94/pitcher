@@ -63,6 +63,7 @@ Live at [pitcher.ewolution.cloud](https://pitcher.ewolution.cloud).
 npm install
 npm run dev     # http://localhost:7210, the relay included
 npm test        # the analysis on made-up audio, keys, the address, the relay's allowlist
+node ../folio/e2e/run.mjs pitcher   # in Chromium and WebKit, YouTube a stand-in; needs Folio's checkout next door
 npm run check   # svelte-check
 npm run build && npm start   # the production server on :8080 (PORT to change it)
 ```
@@ -91,6 +92,6 @@ src/lib/audio/   engine.ts (Signalsmith Stretch, the kick)
 src/lib/         session.svelte.ts, music.ts, share.ts, prefs, theme, i18n
 src/components/  Header, Start, Deck (Track, Wave as the stage with Tempo, Key and Ruler over it, Transport), Settings
 vendor/ewo/      Folio's tokens and elements (npm run vendor -- pitcher, in Folio)
-tests/           node --test, no browser
+tests/           node --test, no browser; tests/e2e/app.mjs is for Folio's browser-test runner (local only)
 tools/eval/      npm run eval: the key and tempo measured on sets with known answers (local only)
 ```
