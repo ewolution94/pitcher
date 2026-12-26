@@ -114,9 +114,10 @@ async function loaded(t, options) {
 }
 
 export default {
+  align: ['.bar', '.lead'],
   pages: [
     { name: 'home', path: '/', ready: '#link-start' },
-    { name: 'deck', path: `/?v=${VIDEO}`, ready: '.deck', offline: false },
+    { name: 'deck', align: 'the waveform runs from edge to edge', path: `/?v=${VIDEO}`, ready: '.deck', offline: false },
   ],
   storage: [
     { key: 'pitcher:prefs', value: { language: 'system', mode: 'keep', kick: false, loopBars: 8, autoMultiple: false, restoreSaved: true, zoom: 2 } },

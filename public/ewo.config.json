@@ -6,6 +6,7 @@
     "theme": { "family": true }
   },
   "notices": [
+    {"note": "On a wide screen, the start page's header lines up with the page below it.", "title": {"en": "The header lines up", "de": "Die Kopfzeile sitzt richtig"}, "body": {"de": "Auf einem breiten Bildschirm steht die Kopfzeile der Startseite jetzt genau über dem Inhalt statt außen am Rand."}, "href": "/"},
     {
       "note": "When a new track doesn't load, a button takes you back to the one you had open.",
       "title": { "en": "Back to your track", "de": "Zurück zu deinem Track" },

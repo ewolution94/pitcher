@@ -13,7 +13,7 @@
   }
 </script>
 
-<header class="bar">
+<header class="bar" class:start={!session.track}>
   <a class="brand" href="/" aria-label="Pitcher" onclick={(e) => e.preventDefault()}>
     <img src="/icon.svg" alt="" width="24" height="24" />
     <span class="word">pitcher</span>
@@ -38,6 +38,12 @@
     padding: 0 max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left));
     background: var(--ewo-bg);
     border-bottom: 1px solid var(--ewo-line);
+  }
+
+  /* The start screen is one column (640 px, Start.svelte's): the name and the settings stand over its edges.
+     With a track on the deck the waveform runs from edge to edge, and so does the bar. */
+  .bar.start {
+    padding-inline: max(1rem, env(safe-area-inset-left), (100% - 640px) / 2) max(1rem, env(safe-area-inset-right), (100% - 640px) / 2);
   }
 
   .brand {
